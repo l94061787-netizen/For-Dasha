@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Для тебя</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%;
+      background: radial-gradient(circle at center, #1b060c 0%, #070204 75%);
+      overflow: hidden;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    canvas { display: block; width: 100vw; height: 100vh; }
+    .hint {
+      position: fixed; bottom: 18px; width: 100%;
+      text-align: center; color: rgba(255, 190, 205, 0.55);
+      font-size: 13px; pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <div class="hint">Потяни пальцем • Для Дашки</div>
+  <script>
+    const canvas = document.getElementById('c');
+    const ctx = canvas.getContext('2d');
+    const phrase = 'для тебя ';
+    let w, h, dpr;
+
+    function resize() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      w = canvas.clientWidth;
+      h = canvas.clientHeight;
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    resize();
+    window.addEventListener('resize', resize);
+
+    // Генерация точек лепестков 3D-розы
+    const points = [];
+    const layers = 10;
+    for (let l = 0; l < layers; l++) {
+      const t = l / (layers - 1);
+      const count = 45 + l * 28;
+      for (let i = 0; i < count; i++) {
+        const angle = i * 2.39996 + l * 0.6;
+        const radius = (0.12 + t * 0.88) * (0.85 + 0.15 * Math.sin(angle * 5 + l));
+        const cup = Math.pow(radius, 1.55) * 0.9 - (1 - t) * 0.55;
+        points.push({
+          x: Math.cos(angle) * radius,
+          y: cup,
+          z: Math.sin(angle) * radius,
+          layer: t,
+          idx: i
+        });
+      }
+    }
+
+    let yaw = 0, dragX = 0, pointerDown = false, lastX = 0;
+    canvas.addEventListener('pointerdown', e => { pointerDown = true; lastX = e.clientX; });
+    window.addEventListener('pointerup', () => pointerDown = false);
+    window.addEventListener('pointermove', e => {
+      if (!pointerDown) return;
+      dragX += (e.clientX - lastX) * 0.012;
+      lastX = e.clientX;
+    });
+
+    let start = performance.now();
+    function frame(now) {
+      const dt = (now - start) * 0.001;
+      const reveal = Math.min(1, dt / 2.2); // плавное появление
+      yaw = dt * 0.55 + dragX;
+
+      ctx.clearRect(0, 0, w, h);
+      const scale = Math.min(w, h) * 0.42;
+      const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+      const tilt = 0.48, cosX = Math.cos(tilt), sinX = Math.sin(tilt);
+
+      const projected = [];
+      for (let i = 0; i < points.length; i++) {
+        const p = points[i];
+        if (p.layer > reveal * 1.15) continue;
+
+        let x = p.x * cosY - p.z * sinY;
+        let z = p.x * sinY + p.z * cosY;
+        let y = p.y * cosX - z * sinX;
+        z = p.y * sinX + z * cosX;
+
+        const fov = 2.6;
+        const depth = fov / (fov + z + 1.4);
+        const sx = w * 0.5 + x * scale * depth;
+        const sy = h * 0.52 + y * scale * depth;
+
+        const ch = phrase[(i + Math.floor(dt * 4)) % phrase.length];
+        const light = Math.max(0.25, Math.min(1, (z + 1.2) * 0.55 + p.layer * 0.35));
+        projected.push({ sx, sy, z, depth, ch, light });
+      }
+
+      projected.sort((a, b) => a.z - b.z);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      for (const item of projected) {
+        const size = Math.max(8, item.depth * 14);
+        ctx.font = `600 ${size.toFixed(1)}px monospace`;
+        const r = Math.round(140 + 115 * item.light);
+        const g = Math.round(12 + 45 * item.light * item.light);
+        const b = Math.round(35 + 55 * item.light * item.light);
+        ctx.fillStyle = `rgba(${r},${g},${b},${Math.min(1, item.depth * 0.95)})`;
+        ctx.fillText(item.ch, item.sx, item.sy);
+      }
+
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>
